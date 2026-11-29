@@ -66,4 +66,4 @@ jobs:
         run: |
           ditto -c -k --keepParent "$APP" SuperMegaVoice.zip
           gh release create "v$VERSION" SuperMegaVoice.zip --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --title "v$VERSION" --generate-notes --latest
+            --title "v$VERSION" --generate-notes --latest
