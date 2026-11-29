@@ -28,7 +28,11 @@ final class AppState {
     private(set) var microphoneGranted = false
     private(set) var keyboardGranted = false
     var isCapturingShortcut = false {
-        didSet { hotkeys.isPaused = isCapturingShortcut }
+        didSet { hotkeys.isPaused = isCapturingShortcut || isUpdating }
+    }
+
+    var isUpdating = false {
+        didSet { hotkeys.isPaused = isCapturingShortcut || isUpdating }
     }
 
     @ObservationIgnored private var transcriber: (any Transcriber)?

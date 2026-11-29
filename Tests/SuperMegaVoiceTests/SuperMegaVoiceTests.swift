@@ -4,6 +4,7 @@ import Testing
 
 @testable import SuperMegaVoice
 @testable import SuperMegaVoiceTranscriber
+@testable import SuperMegaVoiceUpdater
 
 @Test func postProcessingRemovesFillersAppliesReplacementsAndTrims() {
     let processor = PostProcessor(
@@ -112,6 +113,64 @@ import Testing
     #expect(log.isEmpty)
     await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
     #expect(log == ["press", "release", "press", "release"])
+}
+
+@Test func updaterReadsTheVersionFromTheTagURLAndAllowsOnlyGitHubOverHTTPS() {
+    func version(_ url: String) -> String? { Updater.version(fromTagURL: URL(string: url)) }
+    #expect(version("https://github.com/MrJeleika/SuperMegaVoice/releases/tag/v1.42") == "1.42")
+    #expect(version("https://github.com/MrJeleika/SuperMegaVoice/releases/latest") == nil)
+    #expect(version("https://github.com/MrJeleika/SuperMegaVoice/releases") == nil)
+    #expect(version("https://github.com/MrJeleika/SuperMegaVoice/releases/tag/1.42") == nil)
+    #expect(version("https://github.com/MrJeleika/SuperMegaVoice/releases/tag/v") == nil)
+    #expect(version("https://github.com/MrJeleika/SuperMegaVoice/releases/tag/v1.42-beta") == nil)
+    #expect(version("https://github.com/MrJeleika/SuperMegaVoice/releases/tag/v1%2F..%2F2") == nil)
+    #expect(Updater.version(fromTagURL: nil) == nil)
+
+    #expect(Updater.isNewer("1.10", than: "1.9"))
+    #expect(Updater.isNewer("1.42", than: "0.1.0"))
+    #expect(!Updater.isNewer("1.42", than: "1.42"))
+    #expect(!Updater.isNewer("1.9", than: "1.10"))
+
+    func allowed(_ url: String) -> Bool { Updater.isAllowed(URL(string: url)) }
+    #expect(allowed("https://github.com/MrJeleika/SuperMegaVoice/releases/download/v1.42/SuperMegaVoice.zip"))
+    #expect(allowed("https://release-assets.githubusercontent.com/github-production-release-asset/1/2"))
+    #expect(!allowed("http://github.com/MrJeleika/SuperMegaVoice/releases/latest"))
+    #expect(!allowed("https://github.com.evil.example/x"))
+    #expect(!allowed("https://evilgithubusercontent.com/x"))
+    #expect(!allowed("https://example.com/github.com"))
+    #expect(!Updater.isAllowed(nil))
+}
+
+@Test func updaterRejectsATamperedOrDifferentlySignedBundle() throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? fm.removeItem(at: root) }
+    func makeApp(_ name: String, version: String) throws -> URL {
+        let app = root.appendingPathComponent(name)
+        try fm.createDirectory(at: app.appending(path: "Contents/MacOS"), withIntermediateDirectories: true)
+        try fm.copyItem(atPath: "/usr/bin/true", toPath: app.appending(path: "Contents/MacOS/Fake").path)
+        try PropertyListSerialization.data(
+            fromPropertyList: [
+                "CFBundleIdentifier": "local.test.fake", "CFBundleExecutable": "Fake", "CFBundlePackageType": "APPL",
+                "CFBundleShortVersionString": version,
+            ], format: .xml, options: 0
+        ).write(to: app.appending(path: "Contents/Info.plist"))
+        _ = try run("/usr/bin/codesign", ["--force", "--sign", "-", app.path])
+        return app
+    }
+    let installed = try makeApp("Installed.app", version: "1.0")
+    let requirement = try Updater.requirement(of: installed)
+
+    let same = root.appendingPathComponent("Same.app")
+    try fm.copyItem(at: installed, to: same)
+    try Updater.verify(same, satisfies: requirement)
+
+    try Data("extra".utf8).write(to: same.appending(path: "Contents/Resources.txt"))
+    #expect(throws: (any Error).self) { try Updater.verify(same, satisfies: requirement) }
+    #expect(throws: (any Error).self) {
+        try Updater.verify(try makeApp("Other.app", version: "2.0"), satisfies: requirement)
+    }
+    #expect(throws: (any Error).self) { try Updater.requirement(of: root) }
 }
 
 private let realModelsFolder = URL.homeDirectory.appending(path: "Library/Application Support/FluidAudio/Models")

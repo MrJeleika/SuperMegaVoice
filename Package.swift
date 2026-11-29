@@ -15,7 +15,12 @@ let package = Package(
             name: "SuperMegaVoiceTranscriber",
             dependencies: [.product(name: "FluidAudio", package: "FluidAudio")]
         ),
-        .testTarget(name: "SuperMegaVoiceTests", dependencies: ["SuperMegaVoice", "SuperMegaVoiceTranscriber"]),
+        // The only process with network access, and the only one outside the sandbox: it replaces the app bundle.
+        .executableTarget(name: "SuperMegaVoiceUpdater"),
+        .testTarget(
+            name: "SuperMegaVoiceTests",
+            dependencies: ["SuperMegaVoice", "SuperMegaVoiceTranscriber", "SuperMegaVoiceUpdater"]
+        ),
     ],
     swiftLanguageModes: [.v6]
 )

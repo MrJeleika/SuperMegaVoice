@@ -18,6 +18,8 @@ struct MenuBarMenu: View {
             Button("Finish Setup…") { app.showOnboarding() }
         }
         Divider()
+        Button(app.isUpdating ? "Checking for Updates…" : "Check for Updates…") { app.checkForUpdates() }
+            .disabled(app.isUpdating || app.status == .recording || app.status == .transcribing)
         Button("Settings…") {
             NSApp.activate(ignoringOtherApps: true)
             openSettings()
