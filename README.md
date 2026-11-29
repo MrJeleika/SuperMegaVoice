@@ -118,7 +118,7 @@ The app and the service inside it are signed with the same identity. Any code si
 
 `./install.sh` builds with the identity `Super Mega Voice Local Signing`, verifies the signature, quits the running app and moves the build over `/Applications/Super Mega Voice.app`. It moves rather than copies, so there is one copy of the app on disk. Nothing in `/Applications` is touched if the build or the verification fails. Set `SIGN_IDENTITY` to use another identity.
 
-Every push to `main` runs `.github/workflows/release.yml` on a GitHub macOS runner. It runs the tests, builds with the same identity and publishes a release `v1.<run number>` with one asset, `SuperMegaVoice.zip`. Check for Updates in the menu bar menu installs the latest release. The repository has to be public for that, since the updater carries no token.
+Every push to `main` runs `.github/workflows/release.yml` on a GitHub macOS runner. It builds with the same identity and publishes a release `v1.<run number>` with one asset, `SuperMegaVoice.zip`. Check for Updates in the menu bar menu installs the latest release. The repository has to be public for that, since the updater carries no token.
 
 The runner has to sign with your certificate, or macOS drops the Accessibility grant after an update. That takes two repository secrets, set once. In Keychain Access open My Certificates, select `Super Mega Voice Local Signing`, choose File, Export Items, and save it as `signing.p12` on the Desktop with a long password you use nowhere else. Then:
 

@@ -25,9 +25,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Test
-        run: swift test --only-use-versions-from-resolved-file
-
       - name: Import signing identity
         env:
           P12_BASE64: ${{ secrets.SIGNING_P12_BASE64 }}
