@@ -25,7 +25,7 @@ struct MenuBarMenu: View {
             openSettings()
         }
         .keyboardShortcut(",")
-        Button("Quit Super Mega Voice") { NSApp.terminate(nil) }
+        Button("Quit") { NSApp.terminate(nil) }
             .keyboardShortcut("q")
     }
 }
