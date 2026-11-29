@@ -9,7 +9,6 @@ struct GeneralTab: View {
     var body: some View {
         @Bindable var preferences = app.preferences
         let launchAtLogin = Binding(get: { launchesAtLogin }, set: { setLaunchAtLogin($0) })
-        let devices = InputDevices.all()
 
         Form {
             Section {
@@ -20,15 +19,7 @@ struct GeneralTab: View {
                 }
             }
             Section {
-                Picker("Microphone", selection: $preferences.inputDeviceUID) {
-                    Text("System default").tag(String?.none)
-                    ForEach(devices, id: \.uniqueID) { device in
-                        Text(device.localizedName).tag(String?.some(device.uniqueID))
-                    }
-                    if let saved = preferences.inputDeviceUID, !devices.contains(where: { $0.uniqueID == saved }) {
-                        Text("Saved microphone (disconnected)").tag(String?.some(saved))
-                    }
-                }
+                MicrophonePicker()
             }
             Section {
                 Toggle("Launch at login", isOn: launchAtLogin)

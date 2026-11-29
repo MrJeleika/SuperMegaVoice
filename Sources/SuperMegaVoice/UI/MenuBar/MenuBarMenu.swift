@@ -13,6 +13,7 @@ struct MenuBarMenu: View {
             app.activeModel.map { "Model: \($0.name)" }
                 ?? app.preferences.selectedModel.map { "Loading \($0)…" } ?? "No model")
         Text("Shortcut: \(app.preferences.hotkey.label)")
+        MicrophonePicker()
         if !app.microphoneGranted || !app.keyboardGranted {
             Button("Finish Setup…") { app.showOnboarding() }
         }
