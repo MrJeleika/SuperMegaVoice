@@ -1,9 +1,17 @@
-import CoreGraphics
-import Foundation
+import AppKit
+import Carbon.HIToolbox
 
 enum TextInserter {
-    struct EventCreationFailed: LocalizedError {
-        var errorDescription: String? { "Could not type the text." }
+    enum InsertionError: LocalizedError {
+        case eventCreationFailed, focusChanged, secureInput
+
+        var errorDescription: String? {
+            switch self {
+            case .eventCreationFailed: "Could not type the text."
+            case .focusChanged: "Focus changed, typing stopped."
+            case .secureInput: "A password field is focused, typing stopped."
+            }
+        }
     }
 
     // Stamped on every event we post so HotkeyMonitor's tap passes our own typing through.
@@ -25,14 +33,19 @@ enum TextInserter {
         return chunks
     }
 
-    static func type(_ text: String) async throws {
+    static func type(_ text: String, into app: pid_t?) async throws {
         for chunk in chunks(text) {
+            // Checked before every chunk: focus can move while a long text is being typed.
+            guard let app, NSWorkspace.shared.frontmostApplication?.processIdentifier == app else {
+                throw InsertionError.focusChanged
+            }
+            guard !IsSecureEventInputEnabled() else { throw InsertionError.secureInput }
             // Electron apps and terminals ignore a newline sent as a unicode string, they want the Return key.
             let isReturn = chunk == "\n"
             let units = Array(chunk.utf16)
             for keyDown in [true, false] {
                 guard let event = CGEvent(keyboardEventSource: nil, virtualKey: isReturn ? 36 : 0, keyDown: keyDown)
-                else { throw EventCreationFailed() }
+                else { throw InsertionError.eventCreationFailed }
                 // Clears modifiers still held from the shortcut so they do not turn the text into key commands.
                 event.flags = []
                 event.setIntegerValueField(.eventSourceUserData, value: eventTag)

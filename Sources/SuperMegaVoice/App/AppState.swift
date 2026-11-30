@@ -1,6 +1,5 @@
 import AVFoundation
 import AppKit
-import Carbon.HIToolbox
 import Observation
 import SwiftUI
 
@@ -112,6 +111,7 @@ final class AppState {
         recordingLimit?.cancel()
         // Leaving .recording before the wait below makes a press during it a no-op.
         status = .transcribing
+        let target = targetApp
         Task {
             do {
                 // The audio tap delivers buffers of about 100 ms, so stopping on key release would clip the last word.
@@ -122,16 +122,14 @@ final class AppState {
                 guard Double(samples.count) >= 0.3 * AudioRecorder.sampleRate else { return status = .idle }
                 let processor = PostProcessor(
                     removeFillers: preferences.removeFillers, replacements: preferences.replacements)
-                let text = processor.process(try await transcriber.transcribe(samples))
+                let transcript = try await transcriber.transcribe(samples)
+                // Five minutes of speech is a few thousand characters: more means the service is misbehaving.
+                guard transcript.utf16.count <= 10_000 else { return fail("The transcript is too long, it was not typed.") }
+                // Off the main thread, which also runs the keyboard tap: the filler regex is slow on long input.
+                let text = await Task.detached { processor.process(transcript) }.value
                 if !text.isEmpty {
-                    guard NSWorkspace.shared.frontmostApplication?.processIdentifier == targetApp else {
-                        return fail("Focus changed, text was not typed.")
-                    }
-                    guard !IsSecureEventInputEnabled() else {
-                        return fail("A password field is focused, text was not typed.")
-                    }
                     // The trailing space keeps the next dictation from gluing onto this one.
-                    try await TextInserter.type(text.hasSuffix("\n") ? text : text + " ")
+                    try await TextInserter.type(text.hasSuffix("\n") ? text : text + " ", into: target)
                 }
                 if status == .transcribing { status = .idle }
             } catch {

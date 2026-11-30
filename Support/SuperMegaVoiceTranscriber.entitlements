@@ -12,6 +12,9 @@
     <array>
         <string>(deny mach-lookup (global-name "com.apple.windowserver.active") (global-name "com.apple.iohideventsystem") (global-name "com.apple.backboard.hid-services.xpc"))</string>
         <string>(deny iokit-open-user-client (iokit-user-client-class "IOHIDParamUserClient"))</string>
+        <string>(deny lsopen)</string>
+        <string>(deny mach-lookup (global-name "com.apple.pasteboard.1"))</string>
+        <string>(deny mach-lookup (global-name-prefix "com.apple.distributed_notifications"))</string>
     </array>
 </dict>
 </plist>

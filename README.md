@@ -34,7 +34,12 @@ Neither of the first two can open a network connection. That is enforced by the 
 ```
 (deny mach-lookup (global-name "com.apple.windowserver.active") (global-name "com.apple.iohideventsystem") (global-name "com.apple.backboard.hid-services.xpc"))
 (deny iokit-open-user-client (iokit-user-client-class "IOHIDParamUserClient"))
+(deny lsopen)
+(deny mach-lookup (global-name "com.apple.pasteboard.1"))
+(deny mach-lookup (global-name-prefix "com.apple.distributed_notifications"))
 ```
+
+The last three close the clipboard, the opening of URLs and apps, and distributed notifications, which the App Sandbox otherwise allows. Without them, code that took over the service could carry dictated text out through a URL opened in the browser or a notification any of your processes can hear, or swap what you are about to paste.
 
 Event taps and `CGEvent.post` both go through a connection to the window server, and the first rule denies the lookup that opens it. `CGEvent.post` falls back to the kernel's HID system when that connection is missing, and the second rule denies that. The same rules close the HID event system, the other way to read keys. With them in place `CGEvent.tapCreate` returns nil in the service whatever the privacy database says, and a posted event goes nowhere. CoreML does not use any of these connections, so loading and inference are unaffected.
 
@@ -51,7 +56,9 @@ The app talks to the service over one `NSXPCConnection` with two calls: load a m
 
 The clipboard is never touched. The code does not use `NSPasteboard` at all. Text is typed as synthetic keyboard events that carry the characters, about 20 UTF-16 units per event.
 
-Text is typed only into the app that was in front when you pressed the shortcut. If the focus has moved, or a password field has turned on secure input, nothing is typed and the menu shows why.
+Text is typed only into the app that was in front when you pressed the shortcut. This is checked again before every event, so if another app comes to the front or a password field turns on secure input, typing stops and the menu shows why. The check is per app, not per field: a field you move to inside the same app, or a panel such as Spotlight that opens without taking the front, still gets the text.
+
+The app does not trust the text the service returns. A model folder is plain files that any process running as you can change, and one edited line in `parakeet_vocab.json` would be enough to make the model "hear" a command followed by a line break. So control characters, format characters, line breaks and private-use characters (AppKit reads U+F700–U+F8FF as arrow, delete and function keys) in the model's text become spaces, and a transcript longer than 10,000 UTF-16 units is not typed at all. A line break, typed as Return, can come only from your own replacements. That also means a tampered model can still press Return if you have a replacement that produces a line break, by making the model output that replacement's phrase. Use models from a source you trust.
 
 FluidAudio is pinned to exactly 0.18.3 with the revision recorded in `Package.resolved`. The pin is deliberately a release that had been public for three weeks, not the newest one. [FluidAudio](https://github.com/FluidInference/FluidAudio) has no dependencies of its own. Read the diff before moving the pin.
 
@@ -61,7 +68,7 @@ What gets built from FluidAudio, all of it into the service:
 - Its vendored C++ clustering code, fastcluster, is compiled in.
 - Its model download code is linked into the service binary. Nothing the service calls reaches it, and the sandbox would block it anyway. Models are loaded with `AsrModels.loadLocal(from:version:)`, which reads one directory.
 
-There are no analytics, no crash reporting and no update checks. Launch at login uses `SMAppService`, the system's own login item mechanism. The microphone is opened when recording starts and closed when it stops. A recording that is still running after 5 minutes is stopped and transcribed, so a missed key release cannot leave the microphone on.
+There are no analytics, no crash reporting and no automatic update checks. Launch at login uses `SMAppService`, the system's own login item mechanism. The microphone is opened when recording starts and closed when it stops. A recording that is still running after 5 minutes is stopped and transcribed, so a missed key release cannot leave the microphone on.
 
 ## Models
 
@@ -137,6 +144,8 @@ To check that a release is signed with your certificate, compare the `certificat
 ```sh
 codesign -d -r- "/Applications/Super Mega Voice.app"
 ```
+
+The private key on your Mac is itself a risk. macOS keeps the Accessibility and microphone grants for any code that carries this certificate, so a program running as you that can use the key can sign itself as Super Mega Voice and get both without a prompt. Keep the key off machines that only run the app, such as a work Mac, and install a CI-built release there.
 
 The cost is real: the signing key now lives in GitHub. Anyone who can push to `main` or change the workflow can publish an update that your Mac trusts with the microphone and the keyboard. Protect the account with a passkey or a hardware key.
 

@@ -65,5 +65,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ditto -c -k --keepParent "$APP" SuperMegaVoice.zip
+          # The tag goes on main's head, so main must still be the commit that was built; if it moved on, the
+          # queued run for the newer commit publishes instead.
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA" || exit 0
           gh release create "v$VERSION" SuperMegaVoice.zip --repo "$GITHUB_REPOSITORY" \
             --title "v$VERSION" --generate-notes --latest

@@ -73,6 +73,15 @@ enum Updater {
         else { throw failure("The downloaded update is not signed with the same identity as this app.") }
     }
 
+    static func run(_ tool: String, _ arguments: [String]) -> Bool {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: tool)
+        process.arguments = arguments
+        guard (try? process.run()) != nil else { return false }
+        process.waitUntilExit()
+        return process.terminationStatus == 0
+    }
+
     static func install(over host: URL) async throws {
         let fm = FileManager.default
         let current = Bundle(url: host)?.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
@@ -107,17 +116,18 @@ enum Updater {
         let zip = temp.appending(path: "SuperMegaVoice.zip")
         try data.write(to: zip)
 
-        let ditto = Process()
-        ditto.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-        ditto.arguments = ["-x", "-k", zip.path, temp.appending(path: "new").path]
-        try ditto.run()
-        ditto.waitUntilExit()
-        guard ditto.terminationStatus == 0,
+        guard run("/usr/bin/ditto", ["-x", "-k", zip.path, temp.appending(path: "new").path]),
             let new = try fm.contentsOfDirectory(at: temp.appending(path: "new"), includingPropertiesForKeys: nil)
-                .first(where: { $0.pathExtension == "app" })
+                .first(where: { $0.pathExtension == "app" }),
+            try new.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true
         else { throw failure("The download is not a valid archive.") }
 
         try verify(new, satisfies: requirement)
+        // The signature does not cover modes or ACLs, so the archive could make the installed app writable by others.
+        // Only after verify: chmod -N follows symlinks, and until then a symlink could point anywhere in the home folder.
+        guard run("/bin/chmod", ["-R", "-N", new.path]), run("/bin/chmod", ["-R", "go-w,u-s,g-s", new.path]) else {
+            throw failure("The downloaded update could not be prepared.")
+        }
         // The version inside the verified bundle is the one that counts: the tag is not signed.
         guard let version = Bundle(url: new)?.infoDictionary?["CFBundleShortVersionString"] as? String,
             isNewer(version, than: current)

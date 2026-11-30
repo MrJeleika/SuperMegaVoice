@@ -27,6 +27,12 @@ import Testing
     #expect(processor.process("First item. New line. Second item.") == "First item. \n. Second item.")
     #expect(processor.process("first new line, second") == "first \n, second")
     #expect(processor.process("first new line") == "first \n")
+    #expect(processor.process("rm -rf x\ny\r\nz\u{1b}\u{3}\u{7f}\u{202e}\u{2028}\u{F728}\u{F702}end\n") == "rm -rf x y z end")
+    // Used to loop forever: no capital exists, or the match ends inside a grapheme.
+    #expect(processor.process("Um 𝐚bc") == "𝐚bc")
+    #expect(!processor.process("Um a\u{301}b").isEmpty)
+    // Used to backtrack exponentially in the number of dots.
+    #expect(!processor.process("Mm" + String(repeating: ".", count: 60) + " ĸ").isEmpty)
     #expect(PostProcessor(removeFillers: true, replacements: [Replacement(from: "smiley", to: ":)")])
         .process("hello smiley") == "hello :)")
 
